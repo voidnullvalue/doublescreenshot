@@ -50,3 +50,37 @@ jobs:
             build/DualScreenshot.apk.sha256
           if-no-files-found: error
           retention-days: 90
+  release:
+    needs: apk
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-apk-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DualScreenshot-apk
+          path: release
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("AndroidManifest.xml").getroot().attrib["{http://schemas.android.com/apk/res/android}versionName"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          tag="v$version"
+          (cd release && sha256sum -c DualScreenshot.apk.sha256)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Bump versionName and versionCode for a new release."
+            exit 0
+          fi
+          gh release create "$tag" \
+            release/DualScreenshot.apk release/DualScreenshot.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "DualScreenshot $version" --prerelease \
+            --notes "Android 15 (SDK 35) LSPosed module. CI-tested and APK signature verified; physical-device testing is pending. Install the APK, enable System Framework scope in LSPosed, leave the stock ringer gesture enabled, and reboot. CI uses a temporary signing key; future updates may require uninstalling the previous APK."
