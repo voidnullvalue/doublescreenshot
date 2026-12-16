@@ -77,10 +77,15 @@ jobs:
           (cd release && sha256sum -c DualScreenshot.apk.sha256)
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists. Bump versionName and versionCode for a new release."
-            exit 0
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            if [[ "$existing" == "$GITHUB_SHA" ]]; then
+              echo "Release already published for this commit."
+              exit 0
+            fi
+            exit 1
           fi
           gh release create "$tag" \
             release/DualScreenshot.apk release/DualScreenshot.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "DualScreenshot $version" --prerelease \
-            --notes "Android 15 (SDK 35) LSPosed module. CI-tested and APK signature verified; physical-device testing is pending. Install the APK, enable System Framework scope in LSPosed, leave the stock ringer gesture enabled, and reboot. CI uses a temporary signing key; future updates may require uninstalling the previous APK."
+            --notes "Android 15 (SDK 35) LSPosed module. CI-tested and APK signature verified; physical-device testing is pending. Install the APK, enable System Framework scope in LSPosed, and reboot. CI uses a temporary signing key; future updates may require uninstalling the previous APK."
